@@ -1,165 +1,439 @@
 <template>
-  <div class="min-h-screen bg-slate-950 text-slate-200 p-6 md:p-12 font-sans selection:bg-indigo-500/30">
-    
-    <!-- Header -->
-    <header ref="headerRef" class="flex flex-col md:flex-row justify-between items-start md:items-center mb-10 opacity-0 translate-y-4">
-      <div>
-        <h1 class="text-3xl font-bold text-white tracking-tight">FraudLens Engine</h1>
-        <p class="text-slate-400 mt-1">Real-time ML Transaction Monitoring</p>
-      </div>
-      <div class="mt-4 md:mt-0 flex gap-4">
-        <button class="px-5 py-2.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 transition-colors text-sm font-medium">
-          Export Report
-        </button>
-        <button class="px-5 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 transition-colors text-white text-sm font-medium flex items-center gap-2 shadow-lg shadow-indigo-500/20">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
-          Upload Dataset
-        </button>
-      </div>
-    </header>
+  <div ref="rootRef" class="relative isolate min-h-screen overflow-x-hidden text-slate-200 font-sans selection:bg-violet-400/30">
 
-    <!-- KPI Cards -->
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
-      <div v-for="(stat, index) in stats" :key="index" class="kpi-card opacity-0 translate-y-4 bg-slate-900 border border-slate-800 rounded-xl p-6 shadow-sm">
-        <h3 class="text-slate-400 text-sm font-medium mb-2">{{ stat.label }}</h3>
-        <div class="flex items-end gap-3">
-          <span class="text-3xl font-bold text-white">{{ stat.value }}</span>
-          <span :class="stat.trend > 0 ? 'text-emerald-400' : 'text-rose-400'" class="text-sm font-medium mb-1">
-            {{ stat.trend > 0 ? '+' : '' }}{{ stat.trend }}%
-          </span>
-        </div>
-      </div>
+    <!-- Ambient gradient backdrop (what the glass refracts) -->
+    <div class="pointer-events-none fixed inset-0 -z-10 bg-[#070914]" aria-hidden="true">
+      <div class="absolute -top-40 -left-32 h-[34rem] w-[34rem] rounded-full bg-indigo-500/30 blur-[120px]"></div>
+      <div class="absolute top-1/4 -right-40 h-[36rem] w-[36rem] rounded-full bg-fuchsia-500/20 blur-[130px]"></div>
+      <div class="absolute -bottom-48 left-1/4 h-[32rem] w-[32rem] rounded-full bg-cyan-400/15 blur-[130px]"></div>
+      <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_top,transparent_0%,#070914_85%)]"></div>
     </div>
 
-    <!-- Main Grid -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      
-      <!-- Chart Section -->
-      <div ref="chartContainerRef" class="lg:col-span-1 bg-slate-900 border border-slate-800 rounded-xl p-6 opacity-0 translate-y-4 shadow-sm flex flex-col">
-        <h2 class="text-lg font-semibold text-white mb-6">Risk Distribution</h2>
-        <div class="flex-grow flex items-center justify-center min-h-[250px]">
-          <Doughnut :data="chartData" :options="chartOptions" />
+    <div class="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 md:py-12 lg:px-8">
+
+      <!-- Header -->
+      <header data-anim="header" class="mb-8 flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between md:mb-10">
+        <div class="flex items-center gap-4">
+          <div class="logo-mark grid h-12 w-12 shrink-0 place-items-center rounded-2xl">
+            <svg class="h-6 w-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="11" cy="11" r="6" stroke-width="1.8" />
+              <path stroke-linecap="round" stroke-width="1.8" d="M20 20l-4.2-4.2" />
+              <path stroke-linecap="round" stroke-width="1.8" d="M8.5 11h5" />
+            </svg>
+          </div>
+          <div>
+            <div class="flex items-center gap-3">
+              <h1 class="text-2xl font-semibold tracking-tight text-white sm:text-3xl">FraudLens Engine</h1>
+              <span class="live-pill hidden items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium text-emerald-300 sm:inline-flex">
+                <span class="live-dot h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+                Live
+              </span>
+            </div>
+            <p class="mt-0.5 text-sm text-slate-400">Real-time ML transaction monitoring</p>
+          </div>
         </div>
+
+        <div class="flex w-full gap-3 sm:w-auto">
+          <button
+            type="button"
+            class="btn-glass flex-1 rounded-xl px-5 py-2.5 text-sm font-medium text-slate-100 sm:flex-none"
+            :disabled="!hasResult || isExporting"
+            :title="hasResult ? undefined : 'Upload a dataset to export a report'"
+            @click="exportReport"
+          >
+            {{ isExporting ? 'Exporting…' : 'Export report' }}
+          </button>
+          <input ref="fileInputRef" type="file" accept=".csv,.xlsx" class="hidden" @change="onFileSelected" />
+          <button
+            type="button"
+            class="btn-primary flex flex-1 items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-medium text-white sm:flex-none"
+            :disabled="isAnalyzing"
+            @click="fileInputRef?.click()"
+          >
+            <svg v-if="isAnalyzing" class="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+              <circle class="opacity-25" cx="12" cy="12" r="9" stroke="currentColor" stroke-width="3" />
+              <path class="opacity-90" fill="currentColor" d="M12 3a9 9 0 019 9h-3a6 6 0 00-6-6V3z" />
+            </svg>
+            <svg v-else class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+            </svg>
+            {{ isAnalyzing ? 'Analyzing…' : 'Upload dataset' }}
+          </button>
+        </div>
+      </header>
+
+      <!-- Upload / export feedback -->
+      <div
+        v-if="banner"
+        :role="banner.kind === 'error' ? 'alert' : 'status'"
+        class="glass mb-6 flex items-start justify-between gap-4 rounded-2xl px-5 py-4 text-sm ring-1 ring-inset"
+        :class="banner.kind === 'error' ? 'text-rose-200 ring-rose-400/30' : 'text-amber-200 ring-amber-400/30'"
+      >
+        <p>{{ banner.text }}</p>
+        <button type="button" class="shrink-0 text-xs font-medium text-slate-300 transition-colors hover:text-white" @click="dismissBanner">
+          Dismiss
+        </button>
       </div>
 
-      <!-- Data Table Section -->
-      <div class="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-xl shadow-sm overflow-hidden flex flex-col">
-        <div ref="tableHeaderRef" class="p-6 border-b border-slate-800 opacity-0">
-          <h2 class="text-lg font-semibold text-white">Recent Transactions</h2>
-        </div>
-        <div class="overflow-x-auto">
-          <table class="w-full text-left text-sm whitespace-nowrap">
-            <thead class="bg-slate-950/50 text-slate-400">
-              <tr>
-                <th class="px-6 py-4 font-medium">Transaction ID</th>
-                <th class="px-6 py-4 font-medium">Date & Time</th>
-                <th class="px-6 py-4 font-medium">Amount</th>
-                <th class="px-6 py-4 font-medium">ML Confidence</th>
-                <th class="px-6 py-4 font-medium">Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="tx in dummyTransactions" :key="tx.id" class="table-row opacity-0 border-b border-slate-800/50 hover:bg-slate-800/50 transition-colors">
-                <td class="px-6 py-4 font-mono text-slate-300">{{ tx.id }}</td>
-                <td class="px-6 py-4 text-slate-400">{{ tx.date }}</td>
-                <td class="px-6 py-4 text-white font-medium">${{ tx.amount.toFixed(2) }}</td>
-                <td class="px-6 py-4">
-                  <div class="flex items-center gap-2">
-                    <div class="w-16 h-2 bg-slate-800 rounded-full overflow-hidden">
-                      <div class="h-full rounded-full" :class="tx.isFraud ? 'bg-rose-500' : 'bg-emerald-500'" :style="{ width: `${tx.confidence}%` }"></div>
+      <!-- KPI cards -->
+      <section class="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3 md:mb-8 md:gap-6" aria-label="Key metrics">
+        <article
+          v-for="stat in stats"
+          :key="stat.label"
+          data-anim="kpi"
+          class="glass rounded-3xl p-6"
+        >
+          <h3 class="text-sm font-medium text-slate-400">{{ stat.label }}</h3>
+          <div class="mt-3 flex items-end justify-between gap-3">
+            <span class="text-4xl font-semibold tracking-tight text-white tabular-nums">{{ stat.value }}</span>
+            <span
+              v-if="stat.trend !== null"
+              class="mb-1 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium tabular-nums"
+              :class="isPositive(stat)
+                ? 'bg-emerald-400/10 text-emerald-300 ring-1 ring-inset ring-emerald-400/20'
+                : 'bg-rose-400/10 text-rose-300 ring-1 ring-inset ring-rose-400/20'"
+            >
+              <svg class="h-3 w-3" :class="stat.trend < 0 ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 15l7-7 7 7" />
+              </svg>
+              {{ Math.abs(stat.trend) }}%
+              <span class="sr-only">{{ stat.trend > 0 ? 'increase' : 'decrease' }}</span>
+            </span>
+          </div>
+        </article>
+      </section>
+
+      <!-- Main grid -->
+      <div class="grid grid-cols-1 gap-4 md:gap-6 lg:grid-cols-3 lg:items-start">
+
+        <!-- Chart -->
+        <section data-anim="panel" class="glass flex flex-col rounded-3xl p-6 lg:col-span-1" aria-label="Risk distribution">
+          <h2 class="text-lg font-semibold text-white">Risk distribution</h2>
+          <p class="mt-1 text-sm text-slate-400">Share of analyzed transactions</p>
+
+          <div class="flex flex-grow items-center justify-center py-8">
+            <div class="relative w-full max-w-[260px]">
+              <Doughnut :data="chartData" :options="chartOptions" />
+              <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                <span class="text-3xl font-semibold tracking-tight text-white tabular-nums">{{ genuineShare }}%</span>
+                <span class="text-xs text-slate-400">Genuine</span>
+              </div>
+            </div>
+          </div>
+
+          <ul class="grid grid-cols-2 gap-3">
+            <li
+              v-for="(label, i) in chartLabels"
+              :key="label"
+              class="rounded-2xl bg-white/[0.04] px-4 py-3 ring-1 ring-inset ring-white/5"
+            >
+              <div class="flex items-center gap-2 text-xs text-slate-400">
+                <span class="h-2 w-2 rounded-full" :style="{ backgroundColor: chartColors[i] }"></span>
+                {{ label }}
+              </div>
+              <div class="mt-1 text-lg font-semibold text-white tabular-nums">{{ chartValues[i] }}%</div>
+            </li>
+          </ul>
+        </section>
+
+        <!-- Table -->
+        <section data-anim="panel" class="glass flex flex-col overflow-hidden rounded-3xl lg:col-span-2" aria-label="Transactions">
+          <div class="flex items-center justify-between p-6 pb-4">
+            <div>
+              <h2 class="text-lg font-semibold text-white">Transactions</h2>
+              <p class="mt-1 text-sm text-slate-400">{{ tableCaption }}</p>
+            </div>
+          </div>
+
+          <div
+            class="table-scroll overflow-auto"
+            :class="{ 'max-h-[30.75rem]': visibleTransactions.length > 8 }"
+          >
+            <table class="w-full whitespace-nowrap text-left text-sm">
+              <thead class="sticky top-0 z-10 bg-[#10132a]/90 backdrop-blur-md">
+                <tr class="text-xs text-slate-400">
+                  <th scope="col" class="px-6 py-3 font-medium">Transaction ID</th>
+                  <th scope="col" class="hidden px-6 py-3 font-medium md:table-cell">Date &amp; time</th>
+                  <th scope="col" class="px-6 py-3 font-medium">Amount</th>
+                  <th scope="col" class="hidden px-6 py-3 font-medium sm:table-cell">ML confidence</th>
+                  <th scope="col" class="px-6 py-3 font-medium">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="(tx, index) in visibleTransactions"
+                  :key="`${tx.id}-${index}`"
+                  data-anim="row"
+                  class="border-t border-white/[0.06] transition-colors hover:bg-white/[0.04]"
+                >
+                  <td class="px-6 py-4 font-mono text-[13px] text-slate-300">{{ tx.id }}</td>
+                  <td class="hidden px-6 py-4 text-slate-400 md:table-cell">{{ tx.date }}</td>
+                  <td class="px-6 py-4 font-medium text-white tabular-nums">${{ tx.amount.toFixed(2) }}</td>
+                  <td class="hidden px-6 py-4 sm:table-cell">
+                    <div class="flex items-center gap-3">
+                      <div class="h-1.5 w-20 overflow-hidden rounded-full bg-white/10">
+                        <div
+                          class="h-full rounded-full"
+                          :class="tx.isFraud
+                            ? 'bg-gradient-to-r from-rose-500 to-orange-400'
+                            : 'bg-gradient-to-r from-emerald-400 to-cyan-400'"
+                          :style="{ width: `${tx.confidence}%` }"
+                        ></div>
+                      </div>
+                      <span class="text-xs text-slate-400 tabular-nums">{{ tx.confidence }}%</span>
                     </div>
-                    <span class="text-xs text-slate-400">{{ tx.confidence }}%</span>
-                  </div>
-                </td>
-                <td class="px-6 py-4">
-                  <span v-if="tx.isFraud" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-rose-500/10 text-rose-400 border border-rose-500/20 shadow-[0_0_10px_rgba(244,63,94,0.2)]">
-                    Fraud Detected
-                  </span>
-                  <span v-else class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                    Genuine
-                  </span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
+                  </td>
+                  <td class="px-6 py-4">
+                    <span
+                      v-if="tx.isFraud"
+                      class="inline-flex items-center gap-1.5 rounded-full bg-rose-400/10 px-2.5 py-1 text-xs font-medium text-rose-300 ring-1 ring-inset ring-rose-400/25 shadow-[0_0_18px_-4px_rgba(244,63,94,0.5)]"
+                    >
+                      <span class="h-1.5 w-1.5 rounded-full bg-rose-400"></span>
+                      Fraud detected
+                    </span>
+                    <span
+                      v-else
+                      class="inline-flex items-center gap-1.5 rounded-full bg-emerald-400/10 px-2.5 py-1 text-xs font-medium text-emerald-300 ring-1 ring-inset ring-emerald-400/20"
+                    >
+                      <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+                      Genuine
+                    </span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
 
+      </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import gsap from 'gsap'
 import { Doughnut } from 'vue-chartjs'
 import { Chart as ChartJS, ArcElement, Tooltip, Legend } from 'chart.js'
+import type { ChartData, ChartOptions } from 'chart.js'
+import type { DashboardStat } from '~/utils/fraud'
 
 ChartJS.register(ArcElement, Tooltip, Legend)
 
-// Template Refs for GSAP
-const headerRef = ref(null)
-const chartContainerRef = ref(null)
-const tableHeaderRef = ref(null)
+const {
+  stats,
+  visibleTransactions,
+  tableCaption,
+  chartLabels,
+  chartColors,
+  chartValues,
+  genuineShare,
+  isAnalyzing,
+  isExporting,
+  hasResult,
+  banner,
+  uploadDataset,
+  exportReport,
+  dismissBanner,
+} = useFraudAnalysis()
 
-// Dummy KPI Data
-const stats = ref([
-  { label: 'Total Analyzed', value: '24,592', trend: 12.5 },
-  { label: 'Flagged Fraudulent', value: '143', trend: -4.2 },
-  { label: 'Model Precision (F1)', value: '0.94', trend: 2.1 },
-])
+const rootRef = ref<HTMLElement | null>(null)
+const fileInputRef = ref<HTMLInputElement | null>(null)
+let ctx: gsap.Context | null = null
 
-// Dummy Transaction Data
-const dummyTransactions = ref([
-  { id: 'TXN-8X92-AL41', date: '2026-11-05 14:22:01', amount: 1250.00, confidence: 98, isFraud: true },
-  { id: 'TXN-3P11-ZM99', date: '2026-11-05 14:18:44', amount: 45.20, confidence: 99, isFraud: false },
-  { id: 'TXN-7L88-QW22', date: '2026-11-05 14:15:12', amount: 399.99, confidence: 95, isFraud: false },
-  { id: 'TXN-9M44-JK10', date: '2026-11-05 13:58:30', amount: 8900.50, confidence: 91, isFraud: true },
-  { id: 'TXN-2B33-TY77', date: '2026-11-05 13:42:19', amount: 12.99, confidence: 99, isFraud: false },
-  { id: 'TXN-5V66-XC44', date: '2026-11-05 13:30:05', amount: 450.00, confidence: 88, isFraud: false },
-])
-
-// Chart Configuration
-const chartData = {
-  labels: ['Genuine', 'Fraudulent'],
-  datasets: [
-    {
-      backgroundColor: ['#10B981', '#F43F5E'], // Tailwind Emerald-500, Rose-500
-      borderColor: ['#020617', '#020617'], // Matches bg-slate-950
-      borderWidth: 4,
-      hoverOffset: 4,
-      data: [99.2, 0.8]
-    }
-  ]
+const isPositive = (stat: DashboardStat): boolean => {
+  if (stat.trend === null) return true
+  return stat.invert ? stat.trend < 0 : stat.trend > 0
 }
 
-const chartOptions = {
-  responsive: true,
-  cutout: '75%',
-  plugins: {
-    legend: {
-      position: 'bottom' as const,
-      labels: { color: '#94A3B8', padding: 20, usePointStyle: true }
+async function onFileSelected(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = '' // lets the same file be chosen again
+  if (file) await uploadDataset(file)
+}
+
+// Chart configuration (data updates automatically when a dataset is analyzed)
+const chartData = computed<ChartData<'doughnut'>>(() => ({
+  labels: chartLabels,
+  datasets: [
+    {
+      data: chartValues.value,
+      backgroundColor: chartColors,
+      borderWidth: 0,
+      borderRadius: 10,
+      spacing: 4,
+      hoverOffset: 6,
     },
+  ],
+}))
+
+const chartOptions: ChartOptions<'doughnut'> = {
+  responsive: true,
+  maintainAspectRatio: true,
+  cutout: '78%',
+  plugins: {
+    legend: { display: false }, // custom legend rendered in the template
     tooltip: {
-      backgroundColor: '#0F172A',
+      backgroundColor: 'rgba(15, 18, 38, 0.85)',
       titleColor: '#F8FAFC',
       bodyColor: '#CBD5E1',
-      borderColor: '#1E293B',
+      borderColor: 'rgba(255, 255, 255, 0.12)',
       borderWidth: 1,
-      padding: 12
-    }
+      padding: 12,
+      cornerRadius: 12,
+      displayColors: true,
+      boxPadding: 4,
+      callbacks: {
+        label: (item) => ` ${item.label}: ${item.parsed}%`,
+      },
+    },
+  },
+}
+
+// One orchestrated entrance, skipped for reduced-motion users
+onMounted(() => {
+  if (!rootRef.value) return
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+
+  ctx = gsap.context(() => {
+    gsap
+      .timeline({ defaults: { ease: 'power3.out' } })
+      .from('[data-anim="header"]', { opacity: 0, y: -12, duration: 0.7 })
+      .from('[data-anim="kpi"]', { opacity: 0, y: 16, duration: 0.6, stagger: 0.08 }, '-=0.4')
+      .from('[data-anim="panel"]', { opacity: 0, y: 20, duration: 0.7, stagger: 0.12 }, '-=0.35')
+      .from('[data-anim="row"]', { opacity: 0, x: -8, duration: 0.4, stagger: 0.05 }, '-=0.4')
+  }, rootRef.value)
+})
+
+onBeforeUnmount(() => ctx?.revert())
+</script>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+
+body {
+  background-color: #070914;
+  font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+</style>
+
+<style scoped>
+/* Liquid glass surface: translucent fill, blur + saturation, specular top edge */
+.glass {
+  position: relative;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.03) 60%, rgba(255, 255, 255, 0.05) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  -webkit-backdrop-filter: blur(24px) saturate(170%);
+  backdrop-filter: blur(24px) saturate(170%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.03),
+    0 24px 48px -24px rgba(0, 0, 0, 0.65);
+}
+
+/* Soft sheen that catches the light in the top-left corner */
+.glass::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(120% 80% at 0% 0%, rgba(255, 255, 255, 0.08), transparent 55%);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass {
+    background: rgba(17, 21, 44, 0.9);
   }
 }
 
-// GSAP Initialization
-onMounted(() => {
-  const tl = gsap.timeline({ defaults: { ease: 'power3.out' } })
+.logo-mark {
+  background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 50%, #d946ef 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 10px 30px -8px rgba(139, 92, 246, 0.6);
+}
 
-  tl.to(headerRef.value, { opacity: 1, y: 0, duration: 0.8 })
-    .to('.kpi-card', { opacity: 1, y: 0, duration: 0.6, stagger: 0.1 }, '-=0.5')
-    .to(chartContainerRef.value, { opacity: 1, y: 0, duration: 0.6 }, '-=0.4')
-    .to(tableHeaderRef.value, { opacity: 1, duration: 0.4 }, '-=0.2')
-    .to('.table-row', { opacity: 1, duration: 0.4, stagger: 0.08 }, '-=0.2')
-})
-</script>
+.btn-glass {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+.btn-glass:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 55%, #d946ef 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 10px 28px -10px rgba(139, 92, 246, 0.7);
+  transition: filter 0.2s ease, transform 0.2s ease;
+}
+.btn-primary:hover {
+  filter: brightness(1.1);
+  transform: translateY(-1px);
+}
+
+.btn-glass:focus-visible,
+.btn-primary:focus-visible {
+  outline: 2px solid #c4b5fd;
+  outline-offset: 2px;
+}
+
+.btn-glass:disabled,
+.btn-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.btn-glass:disabled:hover {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+.btn-primary:disabled:hover {
+  filter: none;
+  transform: none;
+}
+
+.table-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+}
+.table-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.table-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 9999px;
+}
+.table-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+.table-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.live-pill {
+  background: rgba(52, 211, 153, 0.08);
+  border: 1px solid rgba(52, 211, 153, 0.2);
+}
+.live-dot {
+  animation: live-pulse 2s ease-in-out infinite;
+}
+@keyframes live-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.55); }
+  50% { box-shadow: 0 0 0 5px rgba(52, 211, 153, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-dot { animation: none; }
+  .btn-primary:hover { transform: none; }
+}
+</style>

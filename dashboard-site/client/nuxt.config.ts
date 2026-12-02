@@ -5,6 +5,13 @@ export default defineNuxtConfig({
   devtools: { enabled: true },
   css: ['~/assets/css/main.css'],
   vite: {
+    optimizeDeps: {
+      include: [
+        'chart.js',
+        'gsap',
+        'vue-chartjs',
+      ],
+    },
     plugins: [
       tailwindcss(),
     ],
