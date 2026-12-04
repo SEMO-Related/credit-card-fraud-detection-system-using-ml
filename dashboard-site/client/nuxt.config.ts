@@ -16,4 +16,9 @@ export default defineNuxtConfig({
       tailwindcss(),
     ],
   },
+  runtimeConfig: {
+    public: {
+      fastApiBaseUrl: 'http://127.0.0.1:9000',
+    },
+  },
 })

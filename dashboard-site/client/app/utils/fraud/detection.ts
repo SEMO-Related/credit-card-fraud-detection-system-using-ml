@@ -1,4 +1,4 @@
-import type { RawTransaction, Transaction } from './types'
+import type { FraudModelType, RawTransaction, Transaction } from './types'
 
 export interface DetectOptions {
   /** 'mock' picks random fraud cases; 'api' calls your server. Default: 'mock'. */
@@ -19,6 +19,16 @@ export interface DetectionOutput {
   transactions: Transaction[]
   /** Name of whatever produced the verdicts; shown in the exported report. */
   detector: string
+}
+
+export interface DetectOptions {
+  mode?: 'mock' | 'api'
+  endpoint?: string
+  modelType?: FraudModelType
+  minFraudRate?: number
+  maxFraudRate?: number
+  latencyMs?: number
+  random?: () => number
 }
 
 /**
@@ -56,24 +66,40 @@ async function detectMock(rows: RawTransaction[], options: DetectOptions): Promi
 
 // ---------- Real model ----------
 
-/**
- * Expected contract:
- *   POST { transactions: RawTransaction[] }
- *   -> { predictions: { isFraud: boolean; confidence: number /* 0–100 *\/ }[] }
- * `predictions` must be in the same order and length as `transactions`.
- * For very large datasets, send the rows in batches.
- */
+const V_COLS = Array.from({ length: 28 }, (_, i) => `V${i + 1}`)
+
+function extractFeatureVector(row: RawTransaction): number[] {
+  // 1. Use pre-assembled feature vector if present (29 features: [V1..V28, Amount])
+  if (Array.isArray(row.features)) {
+    if (row.features.length === 29) return row.features.map(Number)
+    if (row.features.length === 30) return row.features.slice(1).map(Number)
+  }
+
+  // 2. Otherwise assemble [V1..V28, Amount] directly from parsed CSV row
+  const amount = Number(row.amount ?? row.Amount ?? 0)
+  const vFeatures = V_COLS.map((col) => Number(row[col] ?? 0))
+
+  return [...vFeatures, amount]
+}
+
 async function detectViaApi(rows: RawTransaction[], options: DetectOptions): Promise<DetectionOutput> {
-  const { endpoint = '/api/detect-fraud' } = options
+  const { endpoint = '/api/predict', modelType = 'rf_gan' } = options
+
+  const featureMatrix = rows.map((row) => extractFeatureVector(row))
 
   const response = await fetch(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ transactions: rows }),
+    body: JSON.stringify({
+      transactions: featureMatrix,
+      model_type: modelType,
+    }),
   })
   if (!response.ok) throw new Error(`Detection request failed (${response.status})`)
 
-  const data = (await response.json()) as { predictions?: { isFraud: boolean; confidence: number }[] }
+  const data = (await response.json()) as {
+    predictions?: { isFraud: boolean; confidence: number }[]
+  }
   if (!Array.isArray(data.predictions) || data.predictions.length !== rows.length) {
     throw new Error('Detection response did not match the request.')
   }
@@ -87,5 +113,6 @@ async function detectViaApi(rows: RawTransaction[], options: DetectOptions): Pro
     }
   })
 
-  return { transactions, detector: 'FraudLens model' }
+  const detector = modelType === 'dqn' ? 'DQN Fraud Agent' : 'GAN + Random Forest'
+  return { transactions, detector }
 }

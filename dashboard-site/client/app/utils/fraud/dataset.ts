@@ -108,6 +108,7 @@ async function readXlsx(file: File): Promise<Table> {
 
 // ---------- Mapping ----------
 
+// In dataset.ts -> replace toTransactions with this:
 function toTransactions({ headers, rows }: Table): { transactions: RawTransaction[]; skipped: number } {
   const idColumn = findColumn(headers, ID_ALIASES)
   const dateColumn = findColumn(headers, DATE_ALIASES)
@@ -118,6 +119,12 @@ function toTransactions({ headers, rows }: Table): { transactions: RawTransactio
     throw new DatasetError(`We couldn't find an amount column. Add a column named "Amount" and try again.${found ? ` Columns found: ${found}.` : ''}`)
   }
 
+  // Map V1..V28 headers case-insensitively
+  const vColumnMap = Array.from({ length: 28 }, (_, i) => {
+    const target = `v${i + 1}`
+    return [`V${i + 1}`, findColumn(headers, [target])] as const
+  })
+
   const transactions: RawTransaction[] = []
   let skipped = 0
 
@@ -127,7 +134,14 @@ function toTransactions({ headers, rows }: Table): { transactions: RawTransactio
       skipped++
       return
     }
+
+    const vFields: Record<string, number> = {}
+    for (const [key, colName] of vColumnMap) {
+      vFields[key] = colName ? Number(row[colName] ?? 0) || 0 : 0
+    }
+
     transactions.push({
+      ...vFields,
       id: (idColumn && row[idColumn]?.trim()) || `TXN-${String(index + 1).padStart(6, '0')}`,
       date: (dateColumn && row[dateColumn]?.trim()) || '—',
       amount,

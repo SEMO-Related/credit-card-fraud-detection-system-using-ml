@@ -24,16 +24,42 @@
           <div>
             <div class="flex items-center gap-3">
               <h1 class="text-2xl font-semibold tracking-tight text-white sm:text-3xl">FraudLens Engine</h1>
-              <span class="live-pill hidden items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium text-emerald-300 sm:inline-flex">
-                <span class="live-dot h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
-                Live
-              </span>
             </div>
             <p class="mt-0.5 text-sm text-slate-400">Real-time ML transaction monitoring</p>
           </div>
         </div>
 
-        <div class="flex w-full gap-3 sm:w-auto">
+        <div class="flex flex-wrap items-center gap-3 sm:w-auto">
+          <!-- Model segmented toggle -->
+          <div
+            role="group"
+            aria-label="Select ML model"
+            class="glass flex rounded-xl p-1"
+          >
+            <button
+              v-for="opt in modelOptions"
+              :key="opt.value"
+              type="button"
+              :disabled="isAnalyzing"
+              :aria-pressed="selectedModel === opt.value"
+              class="flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium transition-all"
+              :class="selectedModel === opt.value
+                ? 'bg-white/15 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]'
+                : 'text-slate-400 hover:text-slate-200'"
+              @click="setModel(opt.value)"
+            >
+              <span>{{ opt.label }}</span>
+              <span
+                class="hidden rounded-md px-1.5 py-0.5 text-[10px] sm:inline-block"
+                :class="selectedModel === opt.value
+                  ? 'bg-violet-400/20 text-violet-200 ring-1 ring-inset ring-violet-400/30'
+                  : 'bg-white/5 text-slate-400'"
+              >
+                {{ opt.badge }}
+              </span>
+            </button>
+          </div>
+
           <button
             type="button"
             class="btn-glass flex-1 rounded-xl px-5 py-2.5 text-sm font-medium text-slate-100 sm:flex-none"
@@ -43,6 +69,7 @@
           >
             {{ isExporting ? 'Exporting…' : 'Export report' }}
           </button>
+
           <input ref="fileInputRef" type="file" accept=".csv,.xlsx" class="hidden" @change="onFileSelected" />
           <button
             type="button"
@@ -50,13 +77,7 @@
             :disabled="isAnalyzing"
             @click="fileInputRef?.click()"
           >
-            <svg v-if="isAnalyzing" class="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
-              <circle class="opacity-25" cx="12" cy="12" r="9" stroke="currentColor" stroke-width="3" />
-              <path class="opacity-90" fill="currentColor" d="M12 3a9 9 0 019 9h-3a6 6 0 00-6-6V3z" />
-            </svg>
-            <svg v-else class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
-            </svg>
+            <!-- existing upload button icon & label -->
             {{ isAnalyzing ? 'Analyzing…' : 'Upload dataset' }}
           </button>
         </div>
@@ -218,6 +239,11 @@ import { Chart as ChartJS, ArcElement, Tooltip, Legend } from 'chart.js'
 import type { ChartData, ChartOptions } from 'chart.js'
 import type { DashboardStat } from '~/utils/fraud'
 
+useSeoMeta({
+  title: 'FraudLens Engine',
+  description: 'Credit card fraud detection system using machine learning. Analyze transaction datasets and visualize risk distribution.',
+})
+
 ChartJS.register(ArcElement, Tooltip, Legend)
 
 const {
@@ -235,6 +261,9 @@ const {
   uploadDataset,
   exportReport,
   dismissBanner,
+  setModel,
+  selectedModel,
+  modelOptions,
 } = useFraudAnalysis()
 
 const rootRef = ref<HTMLElement | null>(null)
@@ -420,20 +449,12 @@ body {
   background: transparent;
 }
 
-.live-pill {
-  background: rgba(52, 211, 153, 0.08);
-  border: 1px solid rgba(52, 211, 153, 0.2);
-}
-.live-dot {
-  animation: live-pulse 2s ease-in-out infinite;
-}
 @keyframes live-pulse {
   0%, 100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.55); }
   50% { box-shadow: 0 0 0 5px rgba(52, 211, 153, 0); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .live-dot { animation: none; }
   .btn-primary:hover { transform: none; }
 }
 </style>

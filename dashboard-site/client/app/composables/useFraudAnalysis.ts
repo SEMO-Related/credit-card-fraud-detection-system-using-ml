@@ -13,12 +13,17 @@ import {
   parseDatasetFile,
   pickVisibleTransactions,
 } from '~/utils/fraud'
-import type { AnalysisResult, AnalysisSummary, Banner } from '~/utils/fraud'
+import type { AnalysisResult, AnalysisSummary, Banner, FraudModelType, ParsedDataset } from '~/utils/fraud'
 
 const VISIBLE_ROWS = 50
 
 export const CHART_LABELS = ['Genuine', 'Fraudulent']
 export const CHART_COLORS = ['#34d399', '#fb7185']
+
+export const MODEL_OPTIONS: { value: FraudModelType; label: string; badge: string }[] = [
+  { value: 'rf_gan', label: 'GAN + Random Forest', badge: 'F1 0.84' },
+  { value: 'dqn', label: 'DQN Agent', badge: 'RL Margin 10' },
+]
 
 /**
  * Holds the dashboard state and wires upload -> detection -> UI, plus export.
@@ -28,6 +33,9 @@ export function useFraudAnalysis() {
   // shallowRef: datasets can have 100k+ rows, no need for deep reactivity.
   const result = shallowRef<AnalysisResult | null>(null)
   const previousSummary = shallowRef<AnalysisSummary | null>(null)
+
+  const selectedModel = ref<FraudModelType>('rf_gan')
+  const lastParsed = shallowRef<ParsedDataset | null>(null)
 
   const isAnalyzing = ref(false)
   const isExporting = ref(false)
@@ -53,16 +61,30 @@ export function useFraudAnalysis() {
   const tableCaption = computed(() => {
     if (!result.value) return 'Sample data. Upload a dataset to analyze your own.'
     const shown = visibleTransactions.value.length
-    return `${result.value.summary.fileName} · showing ${formatNumber(shown)} of ${formatNumber(result.value.summary.total)}, flagged first`
+    return `${result.value.summary.fileName} (${result.value.summary.detector}) · showing ${formatNumber(shown)} of ${formatNumber(result.value.summary.total)}, flagged first`
   })
 
-  async function uploadDataset(file: File): Promise<void> {
+  async function exportReport(): Promise<void> {
+    if (!result.value) return
+    isExporting.value = true
+    try {
+      await exportReportToExcel(result.value)
+    } catch (error) {
+      console.error(error)
+      banner.value = { kind: 'error', text: "We couldn't create the report. Try again." }
+    } finally {
+      isExporting.value = false
+    }
+  }
+
+  async function runAnalysis(parsed: ParsedDataset): Promise<void> {
     banner.value = null
     isAnalyzing.value = true
     try {
-      const parsed = await parseDatasetFile(file)
-      // Swap `{ mode: 'api' }` in once the server model is ready.
-      const { transactions, detector } = await detectFraud(parsed.transactions)
+      const { transactions, detector } = await detectFraud(parsed.transactions, {
+        mode: 'api',
+        modelType: selectedModel.value,
+      })
 
       previousSummary.value = result.value?.summary ?? null
       result.value = { transactions, summary: buildSummary(transactions, { fileName: parsed.fileName, detector }) }
@@ -79,16 +101,28 @@ export function useFraudAnalysis() {
     }
   }
 
-  async function exportReport(): Promise<void> {
-    if (!result.value) return
-    isExporting.value = true
+  async function uploadDataset(file: File): Promise<void> {
+    banner.value = null
+    isAnalyzing.value = true
     try {
-      await exportReportToExcel(result.value)
+      const parsed = await parseDatasetFile(file)
+      lastParsed.value = parsed
+      await runAnalysis(parsed)
     } catch (error) {
       console.error(error)
-      banner.value = { kind: 'error', text: "We couldn't create the report. Try again." }
-    } finally {
-      isExporting.value = false
+      isAnalyzing.value = false
+      banner.value = {
+        kind: 'error',
+        text: error instanceof DatasetError ? error.message : 'Something went wrong while analyzing the file. Try again.',
+      }
+    }
+  }
+
+  async function setModel(model: FraudModelType): Promise<void> {
+    if (selectedModel.value === model || isAnalyzing.value) return
+    selectedModel.value = model
+    if (lastParsed.value) {
+      await runAnalysis(lastParsed.value)
     }
   }
 
@@ -108,6 +142,9 @@ export function useFraudAnalysis() {
     isExporting,
     hasResult,
     banner,
+    selectedModel,
+    modelOptions: MODEL_OPTIONS,
+    setModel,
     uploadDataset,
     exportReport,
     dismissBanner,
