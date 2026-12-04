@@ -2,3 +2,10 @@
 .DS_Store
 .fleet
 .idea
+
+# Python FastAPI
+__pycache__/
+.venv/
+
+# VS code settings
+.vscode/
